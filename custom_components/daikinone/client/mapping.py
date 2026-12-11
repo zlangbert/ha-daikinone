@@ -3,10 +3,13 @@
 import logging
 
 from custom_components.daikinone.client import fields as f
+from custom_components.daikinone.utils import Temperature
 from custom_components.daikinone.client.models import (
     DaikinEEVCoil,
     DaikinEquipment,
     DaikinIndoorUnit,
+    DaikinMiniSplit,
+    DaikinMiniSplitMode,
     DaikinOneAirQualitySensorIndoor,
     DaikinOneAirQualitySensorOutdoor,
     DaikinOutdoorUnit,
@@ -258,3 +261,47 @@ def _map_eev_coil(payload: DaikinDeviceDataResponse) -> DaikinEEVCoil | None:
         liquid_temperature=read(payload.data, f.F_EEV_SUBCOOL_TEMP),
         suction_temperature=read(payload.data, f.F_EEV_SUCTION_TEMP),
     )
+
+
+def map_minisplit(payload: DaikinDeviceDataResponse) -> DaikinMiniSplit:
+    raw_mode = payload.data.get("iduOperatingMode")
+    mode = DaikinMiniSplitMode(raw_mode) if raw_mode is not None else DaikinMiniSplitMode.UNKNOWN
+
+    room_temp = payload.data.get("iduRoomTemp")
+    room_hum = payload.data.get("iduRoomHum")
+    outdoor_temp = payload.data.get("oduOutdoorTemp")
+    target_temp = payload.data.get("iduTargetTemp")
+    cool_sp = payload.data.get("iduCoolSetpoint")
+    heat_sp = payload.data.get("iduHeatSetpoint")
+    auto_sp = payload.data.get("iduAutoSetpoint")
+    fan_speed = payload.data.get("iduFanModeFanSpeed")
+    power_usage = payload.data.get("oduConsumedPower")
+    energy_consumption = payload.data.get("oduIntPowerConsumption")
+    comp_on = payload.data.get("oduCompOnOff")
+    comp_freq = payload.data.get("oduCompCurrentFrequency")
+    defrost = payload.data.get("oduDefrost")
+
+    return DaikinMiniSplit(
+        id=payload.id,
+        location_id=payload.locationId,
+        name=payload.name.strip(),
+        model=payload.model,
+        firmware_version=payload.firmware or payload.data.get("adptSWversion"),
+        online=payload.online,
+        is_on=bool(payload.data.get("iduOnOff", False)),
+        mode=mode,
+        indoor_temperature=Temperature.from_celsius(float(room_temp)) if room_temp is not None else None,
+        indoor_humidity=int(room_hum) if room_hum is not None and 0 <= room_hum <= 100 else None,
+        outdoor_temperature=Temperature.from_celsius(float(outdoor_temp)) if outdoor_temp is not None else None,
+        target_temperature=Temperature.from_celsius(float(target_temp)) if target_temp is not None else None,
+        cool_setpoint=Temperature.from_celsius(float(cool_sp)) if cool_sp is not None else None,
+        heat_setpoint=Temperature.from_celsius(float(heat_sp)) if heat_sp is not None else None,
+        auto_setpoint=Temperature.from_celsius(float(auto_sp)) if auto_sp is not None else None,
+        fan_speed=int(fan_speed) if fan_speed is not None else None,
+        power_usage=int(power_usage) if power_usage is not None else None,
+        energy_consumption=float(energy_consumption) if energy_consumption is not None else None,
+        compressor_on=bool(comp_on) if comp_on is not None else None,
+        compressor_frequency=int(comp_freq) if comp_freq is not None else None,
+        defrost=bool(defrost) if defrost is not None else None,
+    )
+

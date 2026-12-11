@@ -13,6 +13,7 @@ A custom component for Home Assistant to integrate with Daikin One+ smart HVAC s
     - [Heat Pumps](#heat-pumps)
     - [Air Conditioners](#air-conditioners)
     - [Furnaces](#furnaces)
+    - [Mini-Splits](#mini-splits)
   - [Installation](#installation)
     - [Install via HACS](#install-via-hacs)
     - [Manual Install](#manual-install)
@@ -24,6 +25,7 @@ A custom component for Home Assistant to integrate with Daikin One+ smart HVAC s
 - Intelligent handling of thermostat updates for ultra-fast response times
 - Sensors for status, temperatures, airflow, demand, etc. for all connected equipment
 - Outdoor and indoor air quality sensors (if reported by your system)
+- Controllable climate entities and power/telemetry sensors for Skyport DENEB ductless mini-splits
 
 <!-- markdownlint-disable-next-line no-inline-html -->
 <img src="docs/dashboard.png" width="350" alt="dashboard example">
@@ -63,6 +65,10 @@ If you have a Daikin One+ system and your equipment is not listed here, please o
 
 - [DM97MC](https://daikincomfort.com/products/heating-cooling/whole-house/gas-furnaces/dm97mc)
 - [DM80VC](https://daikincomfort.com/products/heating-cooling/whole-house/gas-furnaces/dm80vc)
+
+### Mini-Splits
+
+- Skyport `DENEB` ductless mini-splits (climate control, indoor/outdoor temperature, power usage, energy consumption, compressor frequency, and defrost sensors)
 
 ## Installation
 

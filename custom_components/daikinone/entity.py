@@ -7,7 +7,12 @@ from homeassistant.helpers.entity import Entity
 
 from custom_components.daikinone import DaikinOneData
 from custom_components.daikinone.const import DOMAIN, MANUFACTURER
-from custom_components.daikinone.client.models import DaikinDevice, DaikinEquipment, DaikinThermostat
+from custom_components.daikinone.client.models import (
+    DaikinDevice,
+    DaikinEquipment,
+    DaikinMiniSplit,
+    DaikinThermostat,
+)
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +53,8 @@ class DaikinOneEntity[D: DaikinDevice](Entity):
             case DaikinEquipment():
                 thermostat = self._data.daikin.get_thermostat(self._device.thermostat_id)
                 return f"{thermostat.name} {self._device.name}"
+            case DaikinMiniSplit():
+                return f"{self._device.name.strip()} Mini-Split"
             case _:
                 raise ValueError("unexpected device type when generating device name")
 

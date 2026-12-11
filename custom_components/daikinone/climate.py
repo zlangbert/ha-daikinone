@@ -21,6 +21,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from custom_components.daikinone import DaikinOneData, DOMAIN
 from custom_components.daikinone.entity import DaikinOneEntity
 from custom_components.daikinone.client.models import (
+    DaikinMiniSplit,
+    DaikinMiniSplitMode,
     DaikinThermostat,
     DaikinThermostatCapability,
     DaikinThermostatMode,
@@ -37,16 +39,25 @@ async def async_setup_entry(
     config_entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Daikin One thermostats"""
+    """Set up Daikin One thermostats and mini-splits"""
     data: DaikinOneData = hass.data[DOMAIN]
 
-    entities = [
+    entities: list[ClimateEntity] = [
         DaikinOneThermostat(
             ClimateEntityDescription(key=device.id, has_entity_name=True, name=None),
             data,
             device,
         )
         for device in data.daikin.get_thermostats().values()
+    ]
+
+    entities += [
+        DaikinOneMiniSplit(
+            ClimateEntityDescription(key=device.id, has_entity_name=True, name=None),
+            data,
+            device,
+        )
+        for device in data.daikin.get_minisplits().values()
     ]
 
     async_add_entities(entities, True)
@@ -371,3 +382,197 @@ class DaikinOneThermostat(DaikinOneEntity[DaikinThermostat], ClimateEntity):
                 self._attr_fan_mode = DaikinOneThermostatFanMode.ALWAYS_ON.value
             case DaikinThermostatFanMode.SCHEDULED:
                 self._attr_fan_mode = DaikinOneThermostatFanMode.SCHEDULED.value
+
+
+class DaikinOneMiniSplit(DaikinOneEntity[DaikinMiniSplit], ClimateEntity):
+    """Mini-split climate entity for Daikin One."""
+
+    _enable_turn_on_off_backwards_compatibility = False
+
+    def __init__(
+        self,
+        description: ClimateEntityDescription,
+        data: DaikinOneData,
+        minisplit: DaikinMiniSplit,
+    ):
+        super().__init__(data, minisplit)
+
+        self.entity_description = description
+
+        self._attr_translation_key = "daikinone_minisplit"
+        self._attr_unique_id = f"{self._device.id}-climate"
+        self._attr_temperature_unit = UnitOfTemperature.CELSIUS
+        self._attr_supported_features = (
+            ClimateEntityFeature.TURN_ON
+            | ClimateEntityFeature.TURN_OFF
+            | ClimateEntityFeature.TARGET_TEMPERATURE
+        )
+        self._attr_hvac_modes = [
+            HVACMode.OFF,
+            HVACMode.COOL,
+            HVACMode.HEAT,
+            HVACMode.AUTO,
+            HVACMode.DRY,
+            HVACMode.FAN_ONLY,
+        ]
+        self._attr_min_temp = 10.0
+        self._attr_max_temp = 32.0
+        self._attr_target_temperature = None
+
+    async def async_get_device(self) -> DaikinMiniSplit:
+        return self._data.daikin.get_minisplit(self._device.id)
+
+    def update_entity_attributes(self) -> None:
+        self._attr_available = self._device.online
+        self._attr_current_temperature = (
+            self._device.indoor_temperature.celsius if self._device.indoor_temperature else None
+        )
+        self._attr_current_humidity = self._device.indoor_humidity
+
+        if not self._device.is_on:
+            self._attr_hvac_mode = HVACMode.OFF
+            self._attr_hvac_action = HVACAction.OFF
+        else:
+            match self._device.mode:
+                case DaikinMiniSplitMode.COOL:
+                    self._attr_hvac_mode = HVACMode.COOL
+                    self._attr_hvac_action = HVACAction.COOLING
+                case DaikinMiniSplitMode.HEAT:
+                    self._attr_hvac_mode = HVACMode.HEAT
+                    self._attr_hvac_action = HVACAction.HEATING
+                case DaikinMiniSplitMode.AUTO:
+                    self._attr_hvac_mode = HVACMode.AUTO
+                    self._attr_hvac_action = HVACAction.IDLE
+                case DaikinMiniSplitMode.DRY:
+                    self._attr_hvac_mode = HVACMode.DRY
+                    self._attr_hvac_action = HVACAction.DRYING
+                case DaikinMiniSplitMode.FAN:
+                    self._attr_hvac_mode = HVACMode.FAN_ONLY
+                    self._attr_hvac_action = HVACAction.FAN
+                case _:
+                    self._attr_hvac_mode = HVACMode.COOL
+                    self._attr_hvac_action = HVACAction.COOLING
+
+        # Target temperature
+        match self._device.mode:
+            case DaikinMiniSplitMode.COOL:
+                self._attr_target_temperature = (
+                    self._device.cool_setpoint.celsius
+                    if self._device.cool_setpoint
+                    else (
+                        self._device.target_temperature.celsius
+                        if self._device.target_temperature
+                        else None
+                    )
+                )
+            case DaikinMiniSplitMode.HEAT:
+                self._attr_target_temperature = (
+                    self._device.heat_setpoint.celsius
+                    if self._device.heat_setpoint
+                    else (
+                        self._device.target_temperature.celsius
+                        if self._device.target_temperature
+                        else None
+                    )
+                )
+            case DaikinMiniSplitMode.AUTO:
+                self._attr_target_temperature = (
+                    self._device.auto_setpoint.celsius
+                    if self._device.auto_setpoint
+                    else (
+                        self._device.target_temperature.celsius
+                        if self._device.target_temperature
+                        else None
+                    )
+                )
+            case _:
+                self._attr_target_temperature = (
+                    self._device.target_temperature.celsius
+                    if self._device.target_temperature
+                    else None
+                )
+
+    async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
+        """Set new target hvac mode."""
+        if hvac_mode == HVACMode.OFF:
+            def update_off(m: DaikinMiniSplit):
+                m.is_on = False
+
+            await self.update_state_optimistically(
+                operation=lambda: self._data.daikin.set_minisplit_power(self._device.id, False),
+                optimistic_update=update_off,
+                check=lambda m: not m.is_on,
+            )
+            return
+
+        target_mode_int: int
+        match hvac_mode:
+            case HVACMode.COOL:
+                target_mode_int = DaikinMiniSplitMode.COOL.value
+            case HVACMode.HEAT:
+                target_mode_int = DaikinMiniSplitMode.HEAT.value
+            case HVACMode.AUTO:
+                target_mode_int = DaikinMiniSplitMode.AUTO.value
+            case HVACMode.DRY:
+                target_mode_int = DaikinMiniSplitMode.DRY.value
+            case HVACMode.FAN_ONLY:
+                target_mode_int = DaikinMiniSplitMode.FAN.value
+            case _:
+                raise ValueError(f"Attempted to set unsupported HVAC mode: {hvac_mode}")
+
+        def update_mode(m: DaikinMiniSplit):
+            m.is_on = True
+            m.mode = DaikinMiniSplitMode(target_mode_int)
+
+        await self.update_state_optimistically(
+            operation=lambda: self._data.daikin.set_minisplit_mode(self._device.id, target_mode_int),
+            optimistic_update=update_mode,
+            check=lambda m: m.is_on and m.mode.value == target_mode_int,
+        )
+
+    async def async_set_temperature(self, **kwargs: float) -> None:
+        """Set new target temperature."""
+        temp = kwargs.get(ATTR_TEMPERATURE)
+        if temp is None:
+            return
+
+        mode_val = (
+            self._device.mode.value
+            if self._device.mode != DaikinMiniSplitMode.UNKNOWN
+            else None
+        )
+
+        def update_temp(m: DaikinMiniSplit):
+            new_t = Temperature.from_celsius(temp)
+            m.target_temperature = new_t
+            if m.mode == DaikinMiniSplitMode.COOL:
+                m.cool_setpoint = new_t
+            elif m.mode == DaikinMiniSplitMode.HEAT:
+                m.heat_setpoint = new_t
+            elif m.mode == DaikinMiniSplitMode.AUTO:
+                m.auto_setpoint = new_t
+
+        def check_temp(m: DaikinMiniSplit) -> bool:
+            sp = m.target_temperature
+            if m.mode == DaikinMiniSplitMode.COOL and m.cool_setpoint is not None:
+                sp = m.cool_setpoint
+            elif m.mode == DaikinMiniSplitMode.HEAT and m.heat_setpoint is not None:
+                sp = m.heat_setpoint
+            elif m.mode == DaikinMiniSplitMode.AUTO and m.auto_setpoint is not None:
+                sp = m.auto_setpoint
+            return sp is not None and abs(sp.celsius - temp) <= 0.6
+
+        await self.update_state_optimistically(
+            operation=lambda: self._data.daikin.set_minisplit_temperature(
+                self._device.id, temp, mode_val
+            ),
+            optimistic_update=update_temp,
+            check=check_temp,
+        )
+
+    async def async_turn_on(self) -> None:
+        await self._data.daikin.set_minisplit_power(self._device.id, True)
+
+    async def async_turn_off(self) -> None:
+        await self._data.daikin.set_minisplit_power(self._device.id, False)
+
