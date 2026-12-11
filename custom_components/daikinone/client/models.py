@@ -218,3 +218,38 @@ class DaikinThermostat(DaikinDevice):
     air_quality_outdoor: DaikinOneAirQualitySensorOutdoor | None
     air_quality_indoor: DaikinOneAirQualitySensorIndoor | None
     equipment: dict[str, DaikinEquipment]
+
+
+class DaikinMiniSplitMode(Enum):
+    FAN = 0
+    HEAT = 1
+    COOL = 2
+    AUTO = 3
+    DRY = 7
+    UNKNOWN = 255
+
+    @classmethod
+    def _missing_(cls, value: object) -> "DaikinMiniSplitMode":
+        return cls.UNKNOWN
+
+
+@dataclass
+class DaikinMiniSplit(DaikinDevice):
+    location_id: str
+    online: bool
+    is_on: bool
+    mode: DaikinMiniSplitMode
+    indoor_temperature: Temperature | None
+    indoor_humidity: int | None
+    outdoor_temperature: Temperature | None
+    target_temperature: Temperature | None
+    cool_setpoint: Temperature | None
+    heat_setpoint: Temperature | None
+    auto_setpoint: Temperature | None
+    fan_speed: int | None
+    power_usage: int | None = None
+    energy_consumption: float | None = None
+    compressor_on: bool | None = None
+    compressor_frequency: int | None = None
+    defrost: bool | None = None
+

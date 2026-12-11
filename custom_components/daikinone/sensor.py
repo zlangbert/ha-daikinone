@@ -9,6 +9,8 @@ from homeassistant.const import (
     UnitOfTemperature,
     PERCENTAGE,
     UnitOfPower,
+    UnitOfEnergy,
+    UnitOfFrequency,
     UnitOfTime,
     UnitOfPressure,
     UnitOfElectricCurrent,
@@ -24,6 +26,7 @@ from custom_components.daikinone.entity import DaikinOneEntity
 from custom_components.daikinone.client.models import (
     DaikinDevice,
     DaikinEEVCoil,
+    DaikinMiniSplit,
     DaikinOutdoorUnitReversingValveStatus,
     DaikinOutdoorUnitHeaterStatus,
     DaikinThermostat,
@@ -903,6 +906,98 @@ async def async_setup_entry(
                 case _:
                     log.warning(f"unexpected equipment: {equipment}")
 
+    for minisplit in data.daikin.get_minisplits().values():
+        if minisplit.power_usage is not None:
+            entities.append(
+                DaikinOneMiniSplitSensor(
+                    description=SensorEntityDescription(
+                        key="power_usage",
+                        name="Power Usage",
+                        has_entity_name=True,
+                        state_class=SensorStateClass.MEASUREMENT,
+                        device_class=SensorDeviceClass.POWER,
+                        native_unit_of_measurement=UnitOfPower.WATT,
+                        icon="mdi:flash",
+                    ),
+                    data=data,
+                    device=minisplit,
+                    attribute=lambda m: m.power_usage,
+                )
+            )
+
+        if minisplit.energy_consumption is not None:
+            entities.append(
+                DaikinOneMiniSplitSensor(
+                    description=SensorEntityDescription(
+                        key="energy_consumption",
+                        name="Energy Consumption",
+                        has_entity_name=True,
+                        state_class=SensorStateClass.TOTAL_INCREASING,
+                        device_class=SensorDeviceClass.ENERGY,
+                        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+                        icon="mdi:lightning-bolt",
+                    ),
+                    data=data,
+                    device=minisplit,
+                    attribute=lambda m: m.energy_consumption,
+                )
+            )
+
+        if minisplit.compressor_frequency is not None:
+            entities.append(
+                DaikinOneMiniSplitSensor(
+                    description=SensorEntityDescription(
+                        key="compressor_frequency",
+                        name="Compressor Frequency",
+                        has_entity_name=True,
+                        state_class=SensorStateClass.MEASUREMENT,
+                        device_class=SensorDeviceClass.FREQUENCY,
+                        native_unit_of_measurement=UnitOfFrequency.HERTZ,
+                        entity_category=EntityCategory.DIAGNOSTIC,
+                        icon="mdi:sine-wave",
+                    ),
+                    data=data,
+                    device=minisplit,
+                    attribute=lambda m: m.compressor_frequency,
+                )
+            )
+
+        if minisplit.outdoor_temperature is not None:
+            entities.append(
+                DaikinOneMiniSplitSensor(
+                    description=SensorEntityDescription(
+                        key="outdoor_temperature",
+                        name="Outdoor Temperature",
+                        has_entity_name=True,
+                        state_class=SensorStateClass.MEASUREMENT,
+                        device_class=SensorDeviceClass.TEMPERATURE,
+                        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+                        entity_category=EntityCategory.DIAGNOSTIC,
+                        icon="mdi:thermometer",
+                    ),
+                    data=data,
+                    device=minisplit,
+                    attribute=lambda m: m.outdoor_temperature.celsius if m.outdoor_temperature else None,
+                )
+            )
+
+        if minisplit.defrost is not None:
+            entities.append(
+                DaikinOneMiniSplitSensor(
+                    description=SensorEntityDescription(
+                        key="defrost",
+                        name="Defrost",
+                        has_entity_name=True,
+                        device_class=SensorDeviceClass.ENUM,
+                        entity_category=EntityCategory.DIAGNOSTIC,
+                        icon="mdi:snowflake-melt",
+                    ),
+                    data=data,
+                    device=minisplit,
+                    attribute=lambda m: "On" if m.defrost else "Off",
+                )
+            )
+
     async_add_entities(entities, True)
 
 
@@ -960,6 +1055,31 @@ class DaikinOneEquipmentSensor[E: DaikinEquipment](DaikinOneSensor[E]):
         thermostat = self._data.daikin.get_thermostat(self._device.thermostat_id)
         # TODO: look at this type issue more later
         return thermostat.equipment[self._device.id]  # ty: ignore[invalid-return-type]
+
+    def update_entity_attributes(self) -> None:
+        self._attr_native_value = self._attribute(self._device)
+
+
+class DaikinOneMiniSplitSensor(DaikinOneSensor[DaikinMiniSplit]):
+    def __init__(
+        self,
+        description: SensorEntityDescription,
+        data: DaikinOneData,
+        device: DaikinMiniSplit,
+        attribute: Callable[[DaikinMiniSplit], StateType],
+    ) -> None:
+        super().__init__(description, data, device, attribute)
+
+        match data.entry.data[CONF_OPTION_ENTITY_UID_SCHEMA_VERSION_KEY]:
+            case 0:
+                self._attr_unique_id = f"{self._device.id}-{self.name}"
+            case 1:
+                self._attr_unique_id = f"{self._device.id}-{self.entity_description.key}"
+            case _:
+                raise ValueError("unexpected entity uid schema version")
+
+    async def async_get_device(self) -> DaikinMiniSplit:
+        return self._data.daikin.get_minisplit(self._device.id)
 
     def update_entity_attributes(self) -> None:
         self._attr_native_value = self._attribute(self._device)
