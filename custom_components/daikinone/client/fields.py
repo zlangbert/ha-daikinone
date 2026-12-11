@@ -22,6 +22,7 @@ from custom_components.daikinone.client.wire import (
 
 F_TEMP_INDOOR = CelsiusField("tempIndoor")
 F_HUM_INDOOR = PercentField("humIndoor")
+F_HUM_SP = PercentField("humSP")
 F_SETPOINT_HEAT = CelsiusField("hspActive")
 F_SETPOINT_HEAT_MIN = CelsiusField("EquipProtocolMinHeatSetpoint")
 F_SETPOINT_HEAT_MAX = CelsiusField("EquipProtocolMaxHeatSetpoint")

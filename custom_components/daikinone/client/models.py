@@ -218,3 +218,6 @@ class DaikinThermostat(DaikinDevice):
     air_quality_outdoor: DaikinOneAirQualitySensorOutdoor | None
     air_quality_indoor: DaikinOneAirQualitySensorIndoor | None
     equipment: dict[str, DaikinEquipment]
+    hum_sp: int | None = None
+    hum_enable: bool | None = None
+    hum_active: bool | None = None

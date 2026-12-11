@@ -64,6 +64,19 @@ def map_thermostat(payload: DaikinDeviceDataResponse) -> DaikinThermostat:
         air_quality_outdoor=map_air_quality_outdoor(payload),
         air_quality_indoor=map_air_quality_indoor(payload),
         equipment=map_equipment(payload),
+        hum_sp=read(payload.data, f.F_HUM_SP),
+        hum_enable=bool(payload.data["humEnable"]) if "humEnable" in payload.data else None,
+        hum_active=(
+            bool(payload.data.get("AuxHumidifierStatus", False))
+            or (
+                isinstance(payload.data.get("ctIFCHumRequestedDemandPercent"), (int, float))
+                and payload.data.get("ctIFCHumRequestedDemandPercent", 0) > 0
+            )
+            or (
+                isinstance(payload.data.get("ctAHHumidificationRequestedDemand"), (int, float))
+                and 0 < payload.data.get("ctAHHumidificationRequestedDemand", 255) <= 100
+            )
+        ),
     )
 
 

@@ -9,6 +9,7 @@ MANUFACTURER = "Daikin"
 
 PLATFORMS = [
     Platform.CLIMATE,
+    Platform.HUMIDIFIER,
     Platform.SELECT,
     Platform.SENSOR,
 ]
