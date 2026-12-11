@@ -107,3 +107,19 @@ class DaikinOne:
             method="PUT",
             body={"fanCirculateSpeed": fan_speed.value},
         )
+
+    async def set_thermostat_humidity_setpoint(self, thermostat_id: str, hum_sp: int) -> None:
+        """Set thermostat humidification setpoint"""
+        await self._transport.request(
+            url=f"{DAIKIN_API_URL_DEVICE_DATA}/{thermostat_id}",
+            method="PUT",
+            body={"humSP": int(hum_sp)},
+        )
+
+    async def set_thermostat_humidifier_power(self, thermostat_id: str, hum_enable: bool) -> None:
+        """Set thermostat humidification enable flag"""
+        await self._transport.request(
+            url=f"{DAIKIN_API_URL_DEVICE_DATA}/{thermostat_id}",
+            method="PUT",
+            body={"humEnable": bool(hum_enable)},
+        )
